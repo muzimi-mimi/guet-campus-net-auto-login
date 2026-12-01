@@ -1,0 +1,24 @@
+{
+  "_readme": "推荐直接用 run.cmd config 打开表单填写（会写回 config.json）。手工配置时复制本文件为 config.json 再填 account / password；config.json 已被 .gitignore 排除，不会入库。",
+
+  "portalHost": "10.0.1.5",
+  "portalUrl": "http://10.0.1.5/",
+
+  "account": "",
+  "password": "",
+
+  "_carrierHelp": "可选：校园网 / 中国移动 / 中国联通 / 中国电信。决定账号后缀（@cmcc / @unicom / @telecom）。",
+  "carrier": "中国移动",
+
+  "_suffixModeHelp": "none = 只提交纯账号；portal = 交给门户按下拉框拼后缀；auto = 单数轮 none、双数轮 portal（推荐）。",
+  "suffixMode": "auto",
+
+  "maxTry": 12,
+  "retryDelaySec": 10,
+
+  "cdpPort": 19222,
+  "openBrowser": true,
+  "httpFallback": true,
+
+  "logMaxKB": 1024
+}

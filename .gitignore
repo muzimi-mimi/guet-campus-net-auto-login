@@ -1,0 +1,8 @@
+# 本机凭据与运行日志：不入库
+# config.example.json 是模板，config.json 才是实际配置（含明文密码）
+config.json
+AutoLogin.log
+AutoLogin.log.*
+
+# 浏览器自动化用的独立配置目录（如果被误拷进来）
+edge-profile/
