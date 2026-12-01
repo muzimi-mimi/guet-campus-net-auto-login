@@ -48,6 +48,14 @@ $script:PortalRoot = $PSScriptRoot
 # ============================== 配置加载 ==============================
 $configFile = if ($ConfigPath) { $ConfigPath } else { Join-Path $script:PortalRoot 'config.json' }
 
+# 首次运行自动按模板生成，模板里的默认学号/密码/供应商即为开箱可用的默认值
+if (-not $ConfigPath) {
+    $examplePath = Join-Path $script:PortalRoot 'config.example.json'
+    if (Initialize-PortalConfigFile -Path $configFile -ExamplePath $examplePath) {
+        Write-PortalLog ("未找到 config.json，已按 config.example.json 的默认参数生成：{0}" -f $configFile)
+    }
+}
+
 try {
     $cfg = Get-PortalConfig -Path $configFile
 }

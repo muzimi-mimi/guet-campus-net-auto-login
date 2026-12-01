@@ -1,11 +1,11 @@
 {
-  "_readme": "推荐直接用 run.cmd config 打开表单填写（会写回 config.json）。手工配置时复制本文件为 config.json 再填 account / password；config.json 已被 .gitignore 排除，不会入库。",
+  "_readme": "以下 account / password 只是占位示例（学号 388114514 / 密码 0721 / 供应商 中国移动），请改成自己的。首次运行会自动生成本文件为 config.json；之后用 run.cmd config 打开表单修改最省事。config.json 已被 .gitignore 排除。",
 
   "portalHost": "10.0.1.5",
   "portalUrl": "http://10.0.1.5/",
 
-  "account": "",
-  "password": "",
+  "account": "388114514",
+  "password": "0721",
 
   "_carrierHelp": "可选：校园网 / 中国移动 / 中国联通 / 中国电信。决定账号后缀（@cmcc / @unicom / @telecom）。",
   "carrier": "中国移动",

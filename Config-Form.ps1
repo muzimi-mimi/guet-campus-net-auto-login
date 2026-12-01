@@ -23,6 +23,12 @@ $script:PortalRoot = $PSScriptRoot
 . (Join-Path $script:PortalRoot 'lib\Config.ps1')
 
 $configFile   = if ($ConfigPath) { $ConfigPath } else { Join-Path $script:PortalRoot 'config.json' }
+
+# 首次打开：按模板生成 config.json，让仓库自带的默认学号/密码/供应商直接出现在表单里
+if (-not $ConfigPath) {
+    [void](Initialize-PortalConfigFile -Path $configFile -ExamplePath (Join-Path $script:PortalRoot 'config.example.json'))
+}
+
 $existing     = Read-PortalConfigFile -Path $configFile
 $hasPassword  = [bool]($existing -and $existing.PSObject.Properties['password'] -and $existing.password)
 
@@ -77,7 +83,7 @@ function Invoke-SaveConfig {
 # 界面：沿用门户登录页的"单卡片 + 一个主操作"风格
 # ---------------------------------------------------------------------------
 function New-ConfigForm {
-    param([string]$Account, [string]$Carrier, [bool]$PasswordOptional)
+    param([string]$Account, [string]$Password, [string]$Carrier, [bool]$PasswordOptional)
 
     $fontUI   = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
     $fontBig  = New-Object System.Drawing.Font('Microsoft YaHei UI', 13, [System.Drawing.FontStyle]::Bold)
@@ -132,6 +138,7 @@ function New-ConfigForm {
     $txtPwd = New-Object System.Windows.Forms.TextBox
     $txtPwd.Location            = New-Object System.Drawing.Point(28, 162)
     $txtPwd.Size                = New-Object System.Drawing.Size(360, 26)
+    $txtPwd.Text                = $Password          # 预填当前配置，仍是遮蔽显示，可直接覆盖
     $txtPwd.UseSystemPasswordChar = $true      # 遮蔽显示
     $txtPwd.MaxLength           = 64
     $form.Controls.Add($txtPwd)
@@ -267,10 +274,11 @@ function New-ConfigForm {
 }
 
 # ---------------------------------------------------------------------------
-$initialAccount = if ($existing) { [string](Get-ConfigValue $existing 'account' '') } else { '' }
-$initialCarrier = if ($existing) { [string](Get-ConfigValue $existing 'carrier' '中国移动') } else { '中国移动' }
+$initialAccount  = if ($existing) { [string](Get-ConfigValue $existing 'account' '') } else { '' }
+$initialPassword = if ($existing) { [string](Get-ConfigValue $existing 'password' '') } else { '' }
+$initialCarrier  = if ($existing) { [string](Get-ConfigValue $existing 'carrier' '中国移动') } else { '中国移动' }
 
-$form = New-ConfigForm -Account $initialAccount -Carrier $initialCarrier -PasswordOptional $hasPassword
+$form = New-ConfigForm -Account $initialAccount -Password $initialPassword -Carrier $initialCarrier -PasswordOptional $hasPassword
 
 if ($SmokeTest) {
     # 无桌面环境下的构建自检：控件齐不齐、校验规则是否可用
@@ -282,11 +290,12 @@ if ($SmokeTest) {
         @($names | Where-Object { $_ -eq 'Button' }).Count)
     Write-Host ("password masked = {0}" -f (@($form.Controls | Where-Object { $_ -is [System.Windows.Forms.TextBox] -and $_.UseSystemPasswordChar }).Count -eq 1))
     Write-Host ("carriers = {0}" -f ((Get-CarrierNames) -join '/'))
-    Write-Host ("valid set  -> errors: [{0}]" -f ((Get-FormErrors -Account '2500220712' -Password 'secret123' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
-    Write-Host ("bad account-> errors: [{0}]" -f ((Get-FormErrors -Account '25@cmcc' -Password 'secret123' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
-    Write-Host ("bad pass   -> errors: [{0}]" -f ((Get-FormErrors -Account '2500220712' -Password '123' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
-    Write-Host ("no carrier -> errors: [{0}]" -f ((Get-FormErrors -Account '2500220712' -Password 'secret123' -Carrier '不存在' -PasswordOptional $false) -join '; '))
-    Write-Host ("pwd optional + empty -> errors: [{0}]" -f ((Get-FormErrors -Account '2500220712' -Password '' -Carrier '中国移动' -PasswordOptional $true) -join '; '))
+    Write-Host ("prefilled account = {0}, password chars = {1}" -f $initialAccount, $initialPassword.Length)
+    Write-Host ("valid set  -> errors: [{0}]" -f ((Get-FormErrors -Account '388114514' -Password '0721' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
+    Write-Host ("bad account-> errors: [{0}]" -f ((Get-FormErrors -Account '38@cmcc' -Password '0721' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
+    Write-Host ("bad pass   -> errors: [{0}]" -f ((Get-FormErrors -Account '388114514' -Password '123' -Carrier '中国移动' -PasswordOptional $false) -join '; '))
+    Write-Host ("no carrier -> errors: [{0}]" -f ((Get-FormErrors -Account '388114514' -Password '0721' -Carrier '不存在' -PasswordOptional $false) -join '; '))
+    Write-Host ("pwd optional + empty -> errors: [{0}]" -f ((Get-FormErrors -Account '388114514' -Password '' -Carrier '中国移动' -PasswordOptional $true) -join '; '))
     $form.Dispose()
     exit 0
 }

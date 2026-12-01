@@ -40,7 +40,7 @@ function Test-AccountValue {
 function Test-PasswordValue {
     param([string]$Password)
     if (-not $Password) { return '密码不能为空' }
-    if ($Password.Length -lt 6) { return '密码至少 6 位' }
+    if ($Password.Length -lt 4) { return '密码至少 4 位' }
     if ($Password.Length -gt 64) { return '密码最多 64 位' }
     return ''
 }
@@ -91,6 +91,17 @@ function Write-PortalConfigFile {
     # JSON 用 UTF-8 无 BOM：带 BOM 时部分解析器会报错
     [System.IO.File]::WriteAllText($Path, $json + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
     return $Path
+}
+
+# 首次运行：没有 config.json 时按 config.example.json 生成一份，
+# 让仓库里带的默认参数直接可用，而不是一启动就报"找不到配置文件"。
+function Initialize-PortalConfigFile {
+    param([string]$Path, [string]$ExamplePath)
+
+    if (Test-Path -LiteralPath $Path) { return $false }
+    if (-not (Test-Path -LiteralPath $ExamplePath)) { return $false }
+    Copy-Item -LiteralPath $ExamplePath -Destination $Path -Force
+    return $true
 }
 
 function Get-ConfigValue {
