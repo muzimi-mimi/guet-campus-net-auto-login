@@ -248,7 +248,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\CdpClient.test.ps1
 | `203 Bad request(2)` | HTTP 接口被拒（离线时常见）。属备用通道，不影响浏览器通道 |
 | `form-not-found` | 页面上没有登录表单，通常表示**已经在线**（在线页是 `Dr.COMWebLoginID_1.htm`）。脚本会继续轮询状态确认 |
 | `CDP-NAVIGATED` | 提交后页面跳转、调试连接断开，属预期；以 chkstatus 结果为准 |
-| `浏览器调试端口未就绪` | 该配置目录已被另一个（未开调试端口的）Edge 实例占用。关掉那个窗口再试 |
+| `浏览器调试端口未就绪` | 该配置目录已被另一个（未开调试端口的）Edge 实例占用。关掉那个窗口再试；连续 3 轮起不来后，本次运行余下轮次只走 HTTP 备用通道 |
 | `JS-EXCEPTION: ...` | 页面脚本报错，日志带具体原因；配合 `run.cmd browser` 看页面结构 |
 | 一直失败 | 先 `run.cmd status` 确认门户可达，再 `run.cmd browser` 看表单是否存在，最后手动登录一次对照 |
 

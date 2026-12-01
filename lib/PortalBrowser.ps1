@@ -10,8 +10,8 @@
 #>
 
 function New-BrowserLoginResult {
-    param([bool]$Ok, [string]$Info, [string]$Step = '', [string]$Raw = '')
-    return [pscustomobject]@{ Ok = $Ok; Info = $Info; Step = $Step; Raw = $Raw }
+    param([bool]$Ok, [string]$Info, [string]$Step = '', [string]$Raw = '', [bool]$Started = $false)
+    return [pscustomobject]@{ Ok = $Ok; Info = $Info; Step = $Step; Raw = $Raw; Started = $Started }
 }
 
 function Get-BrowserPath {
@@ -211,6 +211,8 @@ function Get-FatalSubmitStep {
 }
 
 # 完整走一遍浏览器登录：打开门户 → 填表提交 → 轮询状态确认真实上线
+# 返回值里的 Started 表示"浏览器是否真的连上了调试端口"，
+# 供调用方区分"起不来"（可降级）与"起来了但没登上"（换写法重试）。
 function Invoke-BrowserLogin {
     param(
         [string]$Account,
@@ -225,56 +227,62 @@ function Invoke-BrowserLogin {
         return (New-BrowserLoginResult $false '浏览器启动失败或调试端口未就绪')
     }
 
-    if ($target.PageUrl -notlike "*$($script:PortalHost)*") {
-        $nav = "location.href={0}; 'navigating'" -f (ConvertTo-Json $script:PortalUrl -Compress)
-        [void](Invoke-CdpEvaluate -WsUrl $target.WsUrl -Expression $nav -TimeoutSec 20 -TolerateNavigation)
-        Start-Sleep -Seconds 4
-    }
-
-    $js = Get-InjectedScript -FileName 'LoginScript.js' -Parameters @{
-        account    = $Account
-        password   = $Password
-        carrier    = $Carrier
-        ipv4       = (Get-LocalIPv4)
-        ipv6       = $Ip6
-        suffixMode = $SuffixMode
-    }
-
-    Write-PortalLog '已连接浏览器，正在填写登录表单…'
-    $raw = Invoke-CdpEvaluate -WsUrl $target.WsUrl -Expression $js -TimeoutSec 60 -TolerateNavigation
-    Write-PortalLog ("浏览器自动化返回：{0}" -f $raw)
-
-    $step = ''
-    if ($raw -like 'CDP-EXC:*' -or $raw -like 'CDP-ERROR:*' -or $raw -like 'JS-EXCEPTION:*') {
-        return (New-BrowserLoginResult $false $raw $step $raw)
-    }
-
-    if ($raw -and $raw -ne 'CDP-NAVIGATED') {
-        $obj = $null
-        try { $obj = $raw | ConvertFrom-Json } catch { }
-        if ($obj -and $obj.step) { $step = [string]$obj.step }
-    }
-
-    $fatal = Get-FatalSubmitStep
-    if ($step -and $fatal.ContainsKey($step)) {
-        return (New-BrowserLoginResult $false $fatal[$step] $step $raw)
-    }
-    if ($step -like 'submit-error*') {
-        return (New-BrowserLoginResult $false ("提交时页面脚本报错：{0}" -f $step) $step $raw)
-    }
-    if ($raw -eq 'CDP-NAVIGATED') {
-        Write-PortalLog '提交后页面已跳转（WebSocket 关闭属预期），改为轮询状态确认'
-    }
-
-    # 提交已发出：以门户状态为准，最多等 45 秒
-    for ($i = 0; $i -lt 15; $i++) {
-        Start-Sleep -Seconds 3
-        $st = Get-PortalStatus
-        if ($st.Online -eq $true) {
-            return (New-BrowserLoginResult $true ("已在线 uid={0}" -f $st.Uid) $step $raw)
+    try {
+        if ($target.PageUrl -notlike "*$($script:PortalHost)*") {
+            $nav = "location.href={0}; 'navigating'" -f (ConvertTo-Json $script:PortalUrl -Compress)
+            [void](Invoke-CdpEvaluate -WsUrl $target.WsUrl -Expression $nav -TimeoutSec 20 -TolerateNavigation)
+            Start-Sleep -Seconds 4
         }
+
+        $js = Get-InjectedScript -FileName 'LoginScript.js' -Parameters @{
+            account    = $Account
+            password   = $Password
+            carrier    = $Carrier
+            ipv4       = (Get-LocalIPv4)
+            ipv6       = $Ip6
+            suffixMode = $SuffixMode
+        }
+
+        Write-PortalLog '已连接浏览器，正在填写登录表单…'
+        $raw = Invoke-CdpEvaluate -WsUrl $target.WsUrl -Expression $js -TimeoutSec 60 -TolerateNavigation
+        Write-PortalLog ("浏览器自动化返回：{0}" -f $raw)
+
+        $step = ''
+        if ($raw -like 'CDP-EXC:*' -or $raw -like 'CDP-ERROR:*' -or $raw -like 'JS-EXCEPTION:*') {
+            return (New-BrowserLoginResult $false $raw $step $raw -Started $true)
+        }
+
+        if ($raw -and $raw -ne 'CDP-NAVIGATED') {
+            $obj = $null
+            try { $obj = $raw | ConvertFrom-Json } catch { }
+            if ($obj -and $obj.step) { $step = [string]$obj.step }
+        }
+
+        $fatal = Get-FatalSubmitStep
+        if ($step -and $fatal.ContainsKey($step)) {
+            return (New-BrowserLoginResult $false $fatal[$step] $step $raw -Started $true)
+        }
+        if ($step -like 'submit-error*') {
+            return (New-BrowserLoginResult $false ("提交时页面脚本报错：{0}" -f $step) $step $raw -Started $true)
+        }
+        if ($raw -eq 'CDP-NAVIGATED') {
+            Write-PortalLog '提交后页面已跳转（WebSocket 关闭属预期），改为轮询状态确认'
+        }
+
+        # 提交已发出：以门户状态为准，最多等 45 秒
+        for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep -Seconds 3
+            $st = Get-PortalStatus
+            if ($st.Online -eq $true) {
+                return (New-BrowserLoginResult $true ("已在线 uid={0}" -f $st.Uid) $step $raw -Started $true)
+            }
+        }
+        return (New-BrowserLoginResult $false ("提交后仍未在线（步骤：{0}）" -f $step) $step $raw -Started $true)
     }
-    return (New-BrowserLoginResult $false ("提交后仍未在线（步骤：{0}）" -f $step) $step $raw)
+    catch {
+        # 注入脚本缺失、磁盘读失败等：浏览器已起来，但这一轮做不了事
+        return (New-BrowserLoginResult $false ("浏览器通道异常：{0}" -f $_.Exception.Message) '' '' -Started $true)
+    }
 }
 
 # -TestBrowser：只探测页面结构，不提交

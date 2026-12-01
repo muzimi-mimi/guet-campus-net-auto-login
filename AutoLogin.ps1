@@ -129,6 +129,7 @@ try {
     $success        = $false
     $lastMsg        = ''
     $browserStarted = $false
+    $browserSkips   = 0        # 浏览器通道连续启动失败次数
 
     for ($round = 1; $round -le $cfg.MaxTry; $round++) {
 
@@ -168,13 +169,33 @@ try {
         $ip6  = Select-IPv6Candidate -Candidates $ips6 -Round $round
 
         # ---- 主力：浏览器自动化 ----
-        if (-not $NoBrowser) {
-            $browserStarted = $true
+        # 连续 3 轮都起不来（例如配置目录被另一个 Edge 实例占用）时，
+        # 后续轮次直接走 HTTP，避免每轮白等 18 秒端口就绪。
+        if ($NoBrowser) {
+            $lastMsg = '已用 -NoBrowser 禁用浏览器方式'
+            Write-PortalLog $lastMsg 'WARN'
+        }
+        elseif ($browserSkips -ge 3) {
+            Write-PortalLog ("第 {0}/{1} 轮：浏览器通道连续 {2} 轮无法启动，本轮只走 HTTP" -f $round, $cfg.MaxTry, $browserSkips) 'WARN'
+        }
+        else {
             Write-PortalLog ("第 {0}/{1} 轮：浏览器方式（写法={2} 提交账号='{3}' IPv4={4} IPv6={5}）" -f `
                              $round, $cfg.MaxTry, $mode, $userNow, (Get-LocalIPv4), $ip6)
 
-            $b = Invoke-BrowserLogin -Account $cfg.Account -Password $cfg.Password `
-                                     -Carrier $cfg.Carrier -SuffixMode $mode -Ip6 $ip6
+            # 浏览器通道的任何意外（资产文件缺失、目录权限、CDP 异常）都不应该
+            # 终止整个重试流程，降级到 HTTP 备用通道继续
+            try {
+                $b = Invoke-BrowserLogin -Account $cfg.Account -Password $cfg.Password `
+                                         -Carrier $cfg.Carrier -SuffixMode $mode -Ip6 $ip6
+            }
+            catch {
+                $b = New-BrowserLoginResult $false ("浏览器通道异常：{0}" -f $_.Exception.Message)
+                Write-PortalLog ("浏览器通道抛出未处理异常，本轮改走 HTTP：{0}" -f $_.Exception.Message) 'WARN'
+            }
+
+            if ($b.Started) { $browserStarted = $true; $browserSkips = 0 }
+            else            { $browserSkips++ }
+
             if ($b.Ok) {
                 Write-PortalLog ("浏览器登录成功：{0}" -f $b.Info)
                 $success = $true
@@ -182,10 +203,6 @@ try {
             }
             $lastMsg = $b.Info
             Write-PortalLog ("第 {0}/{1} 轮：浏览器方式未成功 — {2}" -f $round, $cfg.MaxTry, $b.Info) 'WARN'
-        }
-        else {
-            $lastMsg = '已用 -NoBrowser 禁用浏览器方式'
-            Write-PortalLog $lastMsg 'WARN'
         }
 
         # ---- 备用：HTTP 接口 ----

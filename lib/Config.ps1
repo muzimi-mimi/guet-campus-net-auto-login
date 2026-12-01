@@ -124,6 +124,20 @@ function ConvertTo-ConfigBool {
     return $Default
 }
 
+# 数值字段：写错时给出"哪个字段、什么值"的中文提示，而不是 .NET 的 Cast 异常
+function ConvertTo-ConfigInt {
+    param($Value, [string]$Name, [int]$Default)
+
+    if ($null -eq $Value) { return $Default }
+    $text = ([string]$Value).Trim()
+    if (-not $text) { return $Default }
+    $n = 0
+    if (-not [int]::TryParse($text, [ref]$n)) {
+        throw ("配置项 {0} 不是整数：'{1}'" -f $Name, $text)
+    }
+    return $n
+}
+
 # 读取 + 校验，返回强类型配置对象；不合法直接 throw（CLI 会转为退出码 2）
 function Get-PortalConfig {
     param([string]$Path)
@@ -147,12 +161,12 @@ function Get-PortalConfig {
         Password      = [string](Get-ConfigValue $json 'password' '')
         Carrier       = ([string](Get-ConfigValue $json 'carrier' '中国移动')).Trim()
         SuffixMode    = ([string](Get-ConfigValue $json 'suffixMode' 'auto')).Trim().ToLowerInvariant()
-        MaxTry        = [int](Get-ConfigValue $json 'maxTry' 12)
-        RetryDelaySec = [int](Get-ConfigValue $json 'retryDelaySec' 10)
-        CdpPort       = [int](Get-ConfigValue $json 'cdpPort' 19222)
+        MaxTry        = ConvertTo-ConfigInt (Get-ConfigValue $json 'maxTry' $null) 'maxTry' 12
+        RetryDelaySec = ConvertTo-ConfigInt (Get-ConfigValue $json 'retryDelaySec' $null) 'retryDelaySec' 10
+        CdpPort       = ConvertTo-ConfigInt (Get-ConfigValue $json 'cdpPort' $null) 'cdpPort' 19222
         OpenBrowser   = ConvertTo-ConfigBool (Get-ConfigValue $json 'openBrowser' $null) $true
         HttpFallback  = ConvertTo-ConfigBool (Get-ConfigValue $json 'httpFallback' $null) $true
-        LogMaxKB      = [int](Get-ConfigValue $json 'logMaxKB' 1024)
+        LogMaxKB      = ConvertTo-ConfigInt (Get-ConfigValue $json 'logMaxKB' $null) 'logMaxKB' 1024
     }
     if (-not $cfg.PortalUrl) { $cfg.PortalUrl = 'http://' + $cfg.PortalHost + '/' }
 
